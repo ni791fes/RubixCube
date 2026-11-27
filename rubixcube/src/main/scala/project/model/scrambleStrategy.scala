@@ -1,7 +1,6 @@
 package project.model
 
 import scala.util.Random
-import project.model.*
 
 trait ScrambleStrategy:
   def scramble(cube: Cube): Cube
@@ -12,9 +11,11 @@ object RandomScramble extends ScrambleStrategy:
 
   def scramble(cube: Cube): Cube =
     List.fill(20)(moves(Random.nextInt(moves.length)))
-      .foldLeft(cube)((c, m) => c.applyMove(Move.fromString(m)))
+      .flatMap(Move.fromString)
+      .foldLeft(cube)((c, m) => c.applyMove(m))
 
 case class SequenceScramble(sequence: String) extends ScrambleStrategy:
   def scramble(cube: Cube): Cube =
-    sequence.split(" ").filter(_.nonEmpty)
-      .foldLeft(cube)((c, m) => c.applyMove(Move.fromString(m)))
+    sequence.split(" ").toList
+      .flatMap(Move.fromString)
+      .foldLeft(cube)((c, m) => c.applyMove(m))

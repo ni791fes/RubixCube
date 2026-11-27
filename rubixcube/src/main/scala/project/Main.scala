@@ -9,7 +9,7 @@ import project.view.*
   val start = Cube.solvedCube
   val controller = new Controller(List(Tui))
   Tui.update(start)
-  Tui.loop(start, controller)
+  Tui.loop(start, Solved, Nil, controller)
 
 
 
