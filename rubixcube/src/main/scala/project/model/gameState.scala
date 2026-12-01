@@ -1,5 +1,8 @@
 package project.model
 
+
+type Snapshot = (Cube, GameState)
+
 sealed trait GameState:
   def onMove(cube: Cube, move: Move): (Cube, GameState)
   def statusMessage: String

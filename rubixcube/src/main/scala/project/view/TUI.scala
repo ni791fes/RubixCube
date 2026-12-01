@@ -1,44 +1,50 @@
 package project.view
 
+import scala.annotation.tailrec
 import project.model.*
-import project.view.*
 import project.controller.*
 import project.util.*
-
 
 object Tui extends Observer:
   private val renderer: Renderer =
     BorderDecorator(LegendDecorator(SolvedDecorator(NetRenderer)))
 
   def update(cube: Cube): Unit = println(renderer.render(cube))
-  
-  def loop(cube: Cube, state: GameState, history: List[(Cube, GameState)], controller: Controller): Unit =
-    statusPrint(state)
 
-    def next(result: (Cube, GameState)): Unit = 
-      loop(result._1, result._2, (cube, state) :: history, controller)
+  def processInput(input: String, cube: Cube, state: GameState,
+                   history: List[Snapshot], controller: Controller
+                  ): Option[(Cube, GameState, List[Snapshot])] =
 
-    val input = scala.io.StdIn.readLine("next Move:  ").trim
+    def next(result: (Cube, GameState)): Option[(Cube, GameState, List[Snapshot])] =
+      Some((result._1, result._2, (cube, state) :: history))
+
     input match
       case "q" =>
-        quit()
+        None
       case "help" =>
         helpMenu()
-        loop(cube, state, history, controller)
+        Some((cube, state, history))
       case "undo" =>
-        val (c, s, h) = controller.undo(cube, state, history)
-        loop(c, s, h, controller)
-      case "reset" => 
+        Some(controller.undo(cube, state, history))
+      case "reset" =>
         next(controller.reset())
       case "scramble" =>
         next(controller.scramble(RandomScramble, cube))
       case s if s.startsWith("scramble ") && controller.isValidSequence(s.drop(9)) =>
         next(controller.scramble(SequenceScramble(s.drop(9)), cube))
-      case str if str.startsWith("solve ") && controller.isValidSequence(str.drop(6)) =>
-        next(controller.handleSequence(cube, state, str.drop(6)))
+      case s if s.startsWith("solve ") && controller.isValidSequence(s.drop(6)) =>
+        next(controller.handleSequence(cube, state, s.drop(6)))
       case _ =>
         Move.fromString(input) match
           case Some(move) => next(controller.handleMove(cube, state, move))
           case None =>
             typo(input)
-            loop(cube, state, history, controller)
+            Some((cube, state, history))
+
+  @tailrec
+  def loop(cube: Cube, state: GameState, history: List[Snapshot], controller: Controller): Unit =
+    statusPrint(state)
+    val input = Option(scala.io.StdIn.readLine("next Move:  ")).map(_.trim).getOrElse("q")
+    processInput(input, cube, state, history, controller) match
+      case Some((c, s, h)) => loop(c, s, h, controller)
+      case None            => quit()
