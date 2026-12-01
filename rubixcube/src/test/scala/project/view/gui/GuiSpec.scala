@@ -2,8 +2,8 @@ package project.view.gui
 
 import org.scalatest.wordspec.AnyWordSpec
 import org.scalatest.matchers.should.Matchers
-import java.awt.image.BufferedImage
 import javax.swing.SwingUtilities
+import scala.swing.BorderPanel
 import project.model.*
 import project.controller.*
 
@@ -17,111 +17,32 @@ class GuiSpec extends AnyWordSpec with Matchers:
   val solved = Cube.solvedCube
   val mixed  = SequenceScramble("R U F' L2 D B' R2 U'").scramble(solved)
 
-  def setup(initial: Game = Game()): (Controller, Gui) =
+  def setup(initial: Game = Game(), view: CubeView = NetView()): (Controller, Gui) =
     val c = Controller(initial)
-    val gui = Gui(c)
+    val gui = Gui(c, view)
     c.add(gui)
     (c, gui)
 
-  // paint the panel into an image and read single pixels
-  def paint(panel: CubePanel): BufferedImage =
-    val w = 14 * CubePanel.cellSize
-    val h = 11 * CubePanel.cellSize
-    val img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB)
-    panel.peer.setSize(w, h)
-    val g = img.createGraphics()
-    panel.peer.paint(g)
-    g.dispose()
-    img
+  // ---------- view ----------
 
-  def centerOf(row: Int, col: Int): (Int, Int) =
-    val s = CubePanel.cellSize
-    (col * s + s / 2, row * s + s / 2)
-
-  // ---------- CubePanel.toAwt ----------
-
-  "CubePanel.toAwt" should {
-    "map every color exactly" in {
-      CubePanel.toAwt(Color.White)  shouldBe java.awt.Color.WHITE
-      CubePanel.toAwt(Color.Yellow) shouldBe java.awt.Color.YELLOW
-      CubePanel.toAwt(Color.Green)  shouldBe new java.awt.Color(0, 170, 0)
-      CubePanel.toAwt(Color.Blue)   shouldBe new java.awt.Color(0, 70, 200)
-      CubePanel.toAwt(Color.Red)    shouldBe new java.awt.Color(200, 0, 0)
-      CubePanel.toAwt(Color.Orange) shouldBe new java.awt.Color(255, 140, 0)
+  "A Gui" should {
+    "use a NetView by default" in {
+      Gui(Controller()).cubeView shouldBe a[NetView]
     }
-    "give every color a different AWT color" in {
-      Color.values.map(CubePanel.toAwt).toSet.size shouldBe 6
+    "use the given view" in {
+      val v = Cube3DView()
+      Gui(Controller(), v).cubeView should be theSameInstanceAs v
     }
   }
 
-  // ---------- CubePanel ----------
-
-  "A CubePanel" should {
-    "start with the solved cube" in {
-      new CubePanel().currentCube shouldBe solved
-    }
-    "store the shown cube" in {
-      val p = new CubePanel
-      p.show(mixed)
-      p.currentCube shouldBe mixed
-    }
-    "have the preferred size of the net" in {
-      val p = new CubePanel
-      p.preferredSize.width  shouldBe 14 * 40
-      p.preferredSize.height shouldBe 11 * 40
-    }
-    "have a dark gray background" in {
-      new CubePanel().background shouldBe java.awt.Color.DARK_GRAY
-    }
-  }
-
-  "Painting a CubePanel" should {
-    val layout = List(
-      ("green",  (c: Cube) => c.g, 4, 1),
-      ("white",  (c: Cube) => c.w, 4, 4),
-      ("blue",   (c: Cube) => c.b, 4, 7),
-      ("yellow", (c: Cube) => c.y, 4, 10),
-      ("orange", (c: Cube) => c.o, 1, 4),
-      ("red",    (c: Cube) => c.r, 7, 4)
-    )
-
-    "draw every sticker in the right color at the right place" in {
-      val p = new CubePanel
-      p.show(mixed)
-      val img = paint(p)
-      layout.foreach { (name, face, originRow, originCol) =>
-        for
-          r <- 0 until 3
-          c <- 0 until 3
-        do
-          val (x, y) = centerOf(originRow + r, originCol + c)
-          withClue(s"$name ($r,$c): ") {
-            img.getRGB(x, y) shouldBe CubePanel.toAwt(face(mixed)(r)(c)).getRGB
-          }
-      }
-    }
-    "leave empty cells in the background color" in {
-      val img = paint(new CubePanel)
-      val (x, y) = centerOf(0, 0)
-      img.getRGB(x, y) shouldBe java.awt.Color.DARK_GRAY.getRGB
-      val (x2, y2) = centerOf(10, 13)
-      img.getRGB(x2, y2) shouldBe java.awt.Color.DARK_GRAY.getRGB
-    }
-    "draw black borders between stickers" in {
-      val img = paint(new CubePanel)
-      // left edge of the white top left sticker
-      img.getRGB(4 * 40, 4 * 40 + 20) shouldBe java.awt.Color.BLACK.getRGB
-    }
-  }
-
-  // ---------- Gui.update ----------
+  // ---------- update ----------
 
   "Gui.update" should {
-    "show the cube in the panel" in {
+    "show the game in the view" in {
       val (_, gui) = setup()
       gui.update(Game(mixed, Playing(3)))
       waitForEdt()
-      gui.cubePanel.currentCube shouldBe mixed
+      gui.cubeView.currentGame shouldBe Game(mixed, Playing(3))
     }
     "show the status message" in {
       val (_, gui) = setup()
@@ -134,6 +55,13 @@ class GuiSpec extends AnyWordSpec with Matchers:
       gui.update(Game())
       waitForEdt()
       gui.statusLabel.text shouldBe Solved.statusMessage
+    }
+    "pass the last move to an animated view" in {
+      val view = AnimatedCubeView()
+      val (c, _) = setup(view = view)
+      c.handle(Action.DoMove(m("F")))
+      waitForEdt()
+      view.currentAnimation shouldBe Some(m("F"))
     }
   }
 
@@ -148,26 +76,23 @@ class GuiSpec extends AnyWordSpec with Matchers:
         "U2", "D2", "F2", "B2", "L2", "R2")
     }
     "each apply their own move" in {
-      gui18Check()
+      val (c, gui) = setup()
+      gui.moveButtons.foreach { button =>
+        val before = c.game
+        button.doClick()
+        withClue(s"button ${button.text}: ") {
+          c.game shouldBe before.move(m(button.text))
+        }
+      }
     }
     "update the gui through the observer" in {
       val (_, gui) = setup()
       gui.moveButtons.head.doClick()   // "U"
       waitForEdt()
-      gui.cubePanel.currentCube shouldBe solved.applyMove(m("U"))
+      gui.cubeView.currentGame.cube shouldBe solved.applyMove(m("U"))
       gui.statusLabel.text shouldBe "Moves: 1"
     }
   }
-
-  def gui18Check(): Unit =
-    val (c, gui) = setup()
-    gui.moveButtons.foreach { button =>
-      val before = c.game
-      button.doClick()
-      withClue(s"button ${button.text}: ") {
-        c.game shouldBe before.move(m(button.text))
-      }
-    }
 
   // ---------- control buttons ----------
 
@@ -194,5 +119,73 @@ class GuiSpec extends AnyWordSpec with Matchers:
       val (c, gui) = setup(start)
       gui.resetButton.doClick()
       c.game shouldBe start.reset
+    }
+  }
+
+  // ---------- layout ----------
+
+  "The move panel" should {
+    "contain exactly the 18 move buttons in order" in {
+      val (_, gui) = setup()
+      gui.movePanel.contents.toList shouldBe gui.moveButtons
+    }
+    "have 3 rows and 6 columns" in {
+      val (_, gui) = setup()
+      gui.movePanel.rows shouldBe 3
+      gui.movePanel.columns shouldBe 6
+    }
+  }
+
+  "The control panel" should {
+    "contain scramble, undo and reset in this order" in {
+      val (_, gui) = setup()
+      gui.controlPanel.contents.toList shouldBe
+        List(gui.scrambleButton, gui.undoButton, gui.resetButton)
+    }
+  }
+
+  "The bottom panel" should {
+    "contain the move panel above the control panel" in {
+      val (_, gui) = setup()
+      gui.bottomPanel.contents.toList shouldBe List(gui.movePanel, gui.controlPanel)
+    }
+  }
+
+  "The main panel" should {
+    "put the status on top, the view in the center and the buttons below" in {
+      val (_, gui) = setup()
+      gui.mainPanel.layout(gui.statusLabel) shouldBe BorderPanel.Position.North
+      gui.mainPanel.layout(gui.cubeView)    shouldBe BorderPanel.Position.Center
+      gui.mainPanel.layout(gui.bottomPanel) shouldBe BorderPanel.Position.South
+    }
+    "contain exactly three components" in {
+      val (_, gui) = setup()
+      gui.mainPanel.contents.length shouldBe 3
+    }
+  }
+
+  // ---------- window (needs a screen) ----------
+
+  "The frame" should {
+    "have the right title and content" in {
+      assume(!java.awt.GraphicsEnvironment.isHeadless, "no screen available")
+      val (_, gui) = setup()
+      gui.frame.title shouldBe "Rubik's Cube"
+      gui.frame.contents.head shouldBe gui.mainPanel
+      gui.frame.dispose()
+    }
+  }
+
+  "run" should {
+    "show the window and the current game" in {
+      assume(!java.awt.GraphicsEnvironment.isHeadless, "no screen available")
+      val start = Game().move(m("R"))
+      val (_, gui) = setup(start)
+      gui.run()
+      waitForEdt()
+      gui.frame.visible shouldBe true
+      gui.cubeView.currentGame shouldBe start
+      gui.statusLabel.text shouldBe "Moves: 1"
+      gui.frame.dispose()
     }
   }
