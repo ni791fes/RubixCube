@@ -7,229 +7,146 @@ import project.util.*
 
 class ControllerSpec extends AnyWordSpec with Matchers:
 
-  class TestObserver extends Observer:
-    var received: List[Cube] = Nil
-    def update(cube: Cube): Unit = received = received :+ cube
+  class TestObserver extends Observer[Game]:
+    var received: List[Game] = Nil
+    def update(game: Game): Unit = received = received :+ game
 
-  def setup(): (TestObserver, Controller) =
+  def setup(initial: Game = Game()): (TestObserver, Controller) =
     val o = TestObserver()
-    (o, Controller(List(o)))
+    val c = Controller(initial)
+    c.add(o)
+    (o, c)
 
   def m(s: String): Move = Move.fromString(s).get
 
-  val solved  = Cube.solvedCube
-  val movedR  = solved.applyMove(m("R"))
-  val movedRU = movedR.applyMove(m("U"))
+  val start = Game()
+  val afterR = Game().move(m("R"))
 
-  // ---------- observers ----------
-
-  "A Controller" should {
-    "keep the given observers" in {
-      val o = TestObserver()
-      Controller(List(o)).observers shouldBe List(o)
+  "A new Controller" should {
+    "start with an empty game by default" in {
+      Controller().game shouldBe Game()
     }
-    "work without observers" in {
-      Controller(Nil).handleMove(solved, Solved, m("R")) shouldBe (movedR, Playing(1))
+    "start with the given game" in {
+      Controller(afterR).game shouldBe afterR
     }
-    "notify all observers" in {
-      val a = TestObserver()
-      val b = TestObserver()
-      Controller(List(a, b)).handleMove(solved, Solved, m("R"))
-      a.received shouldBe List(movedR)
-      b.received shouldBe List(movedR)
+    "have no observers" in {
+      Controller().observers shouldBe Nil
     }
   }
 
-  // ---------- isValidMove ----------
-
-  "isValidMove" should {
-    "accept every valid move" in {
-      val c = Controller(Nil)
-      for
-        face   <- List("F", "R", "U", "B", "L", "D")
-        suffix <- List("", "'", "2")
-      do withClue(face + suffix) { c.isValidMove(face + suffix) shouldBe true }
+  "handle DoMove" should {
+    "apply the move to the game" in {
+      val (_, c) = setup()
+      c.handle(Action.DoMove(m("R")))
+      c.game shouldBe start.move(m("R"))
     }
-    "reject invalid input" in {
-      val c = Controller(Nil)
-      List("", "X", "r", "R3", "R''", "RU", " R", "help").foreach { s =>
-        withClue(s"'$s': ") { c.isValidMove(s) shouldBe false }
-      }
+    "continue from the current game" in {
+      val (_, c) = setup(afterR)
+      c.handle(Action.DoMove(m("U")))
+      c.game shouldBe afterR.move(m("U"))
+    }
+    "notify exactly once with the new game" in {
+      val (o, c) = setup()
+      c.handle(Action.DoMove(m("R")))
+      o.received shouldBe List(start.move(m("R")))
     }
   }
 
-  // ---------- isValidSequence ----------
-
-  "isValidSequence" should {
-    val c = Controller(Nil)
-
-    "accept a single move" in {
-      c.isValidSequence("R") shouldBe true
+  "handle DoMoves" should {
+    "apply all moves" in {
+      val (_, c) = setup()
+      c.handle(Action.DoMoves(List(m("R"), m("U"))))
+      c.game shouldBe start.moves(List(m("R"), m("U")))
     }
-    "accept several moves" in {
-      c.isValidSequence("R U R' U'") shouldBe true
-      c.isValidSequence("F2 B' L D2") shouldBe true
-    }
-    "accept extra spaces" in {
-      c.isValidSequence("  R   U  ") shouldBe true
-    }
-    "reject an empty string" in {
-      c.isValidSequence("") shouldBe false
-    }
-    "reject only spaces" in {
-      c.isValidSequence("    ") shouldBe false
-    }
-    "reject if any move is invalid" in {
-      c.isValidSequence("R X") shouldBe false
-      c.isValidSequence("X R") shouldBe false
-      c.isValidSequence("R U3 U") shouldBe false
-    }
-    "reject if all moves are invalid" in {
-      c.isValidSequence("X Y") shouldBe false
-    }
-    "reject moves without spaces" in {
-      c.isValidSequence("RU") shouldBe false
+    "notify exactly once" in {
+      val (o, c) = setup()
+      c.handle(Action.DoMoves(List(m("R"), m("U"))))
+      o.received shouldBe List(c.game)
     }
   }
 
-  // ---------- handleMove ----------
-
-  "handleMove" should {
-    "apply the move and update the state" in {
+  "handle Scramble" should {
+    "apply the given strategy" in {
       val (_, c) = setup()
-      c.handleMove(solved, Solved, m("R")) shouldBe (movedR, Playing(1))
+      c.handle(Action.Scramble(SequenceScramble("R U")))
+      c.game shouldBe start.scramble(SequenceScramble("R U"))
     }
-    "use the given cube" in {
-      val (_, c) = setup()
-      c.handleMove(movedR, Playing(1), m("U")) shouldBe (movedRU, Playing(2))
-    }
-    "detect a solved cube" in {
-      val (_, c) = setup()
-      c.handleMove(movedR, Playing(3), m("R'")) shouldBe (solved, Finished(4))
-    }
-    "notify exactly once with the new cube" in {
-      val (o, c) = setup()
-      c.handleMove(solved, Solved, m("R"))
-      o.received shouldBe List(movedR)
+    "start counting at 0 with RandomScramble" in {
+      val (o, c) = setup(afterR)
+      c.handle(Action.Scramble(RandomScramble))
+      c.game.state shouldBe Playing(0)
+      c.game.history.head shouldBe (afterR.cube, afterR.state)
+      o.received shouldBe List(c.game)
     }
   }
 
-  // ---------- handleSequence ----------
-
-  "handleSequence" should {
-    "apply all moves and count every one" in {
-      val (_, c) = setup()
-      c.handleSequence(solved, Solved, "R U") shouldBe (movedRU, Playing(2))
+  "handle Reset" should {
+    "reset to a solved cube" in {
+      val (_, c) = setup(afterR)
+      c.handle(Action.Reset)
+      c.game shouldBe afterR.reset
+      c.game.cube shouldBe Cube.solvedCube
+      c.game.state shouldBe Solved
     }
-    "keep counting from the current state" in {
-      val (_, c) = setup()
-      c.handleSequence(movedR, Playing(5), "U") shouldBe (movedRU, Playing(6))
-    }
-    "detect solved at the end" in {
-      val (_, c) = setup()
-      val scrambled = SequenceScramble("R U F' L2 D B' R2 U'").scramble(solved)
-      c.handleSequence(scrambled, Playing(0), "U R2 B D' L2 F U' R'") shouldBe
-        (solved, Finished(8))
-    }
-    "handle prime and double moves" in {
-      val (_, c) = setup()
-      c.handleSequence(solved, Solved, "R' U2") shouldBe
-        (solved.applyMove(m("R'")).applyMove(m("U2")), Playing(2))
-    }
-    "ignore extra spaces" in {
-      val (_, c) = setup()
-      c.handleSequence(solved, Solved, "  R   U  ") shouldBe (movedRU, Playing(2))
-    }
-    "skip invalid moves" in {
-      val (_, c) = setup()
-      c.handleSequence(solved, Solved, "R X U") shouldBe (movedRU, Playing(2))
-    }
-    "change nothing for an empty sequence" in {
-      val (_, c) = setup()
-      c.handleSequence(movedR, Playing(1), "") shouldBe (movedR, Playing(1))
-    }
-    "notify exactly once with the final cube" in {
-      val (o, c) = setup()
-      c.handleSequence(solved, Solved, "R U")
-      o.received shouldBe List(movedRU)
-    }
-    "notify once even for an empty sequence" in {
-      val (o, c) = setup()
-      c.handleSequence(movedR, Playing(1), "")
-      o.received shouldBe List(movedR)
+    "notify exactly once" in {
+      val (o, c) = setup(afterR)
+      c.handle(Action.Reset)
+      o.received shouldBe List(afterR.reset)
     }
   }
 
-  // ---------- scramble ----------
-
-  "scramble" should {
-    "apply the strategy to the given cube" in {
-      val (_, c) = setup()
-      c.scramble(SequenceScramble("U"), movedR) shouldBe (movedRU, Playing(0))
+  "handle Undo" should {
+    "restore the previous game" in {
+      val (_, c) = setup(afterR)
+      c.handle(Action.Undo)
+      c.game shouldBe start
     }
-    "always start with Playing(0)" in {
-      val (_, c) = setup()
-      c.scramble(SequenceScramble("R"), solved)._2 shouldBe Playing(0)
+    "notify with the restored game" in {
+      val (o, c) = setup(afterR)
+      c.handle(Action.Undo)
+      o.received shouldBe List(start)
     }
-    "notify exactly once with the scrambled cube" in {
+    "keep the game with empty history" in {
       val (o, c) = setup()
-      c.scramble(SequenceScramble("R U"), solved)
-      o.received shouldBe List(movedRU)
-    }
-    "work with RandomScramble" in {
-      val (o, c) = setup()
-      val (cube, state) = c.scramble(RandomScramble, solved)
-      state shouldBe Playing(0)
-      o.received shouldBe List(cube)
+      c.handle(Action.Undo)
+      c.game shouldBe start
+      o.received shouldBe List(start)
     }
   }
 
-  // ---------- reset ----------
-
-  "reset" should {
-    "return the solved cube and Solved" in {
-      val (_, c) = setup()
-      c.reset() shouldBe (solved, Solved)
-    }
-    "notify exactly once with the solved cube" in {
-      val (o, c) = setup()
-      c.reset()
-      o.received shouldBe List(solved)
-    }
-  }
-
-  // ---------- undo ----------
-
-  "undo" should {
-    "restore the last snapshot" in {
-      val (_, c) = setup()
-      c.undo(movedR, Playing(1), List((solved, Solved))) shouldBe (solved, Solved, Nil)
-    }
-    "only remove the newest snapshot" in {
-      val (_, c) = setup()
-      val history = List((movedR, Playing(1)), (solved, Solved))
-      c.undo(movedRU, Playing(2), history) shouldBe
-        (movedR, Playing(1), List((solved, Solved)))
-    }
-    "notify exactly once with the restored cube" in {
-      val (o, c) = setup()
-      c.undo(movedR, Playing(1), List((solved, Solved)))
-      o.received shouldBe List(solved)
-    }
-    "change nothing with empty history" in {
-      val (_, c) = setup()
-      c.undo(movedR, Playing(1), Nil) shouldBe (movedR, Playing(1), Nil)
-    }
-    "not notify with empty history" in {
-      val (o, c) = setup()
-      c.undo(movedR, Playing(1), Nil)
+  "handle Help and Quit" should {
+    "change nothing and not notify" in {
+      val (o, c) = setup(afterR)
+      c.handle(Action.Help)
+      c.handle(Action.Quit)
+      c.game shouldBe afterR
       o.received shouldBe Nil
     }
-    "work several times in a row" in {
-      val (_, c) = setup()
-      val history = List((movedR, Playing(1)), (solved, Solved))
-      val (c1, s1, h1) = c.undo(movedRU, Playing(2), history)
-      val (c2, s2, h2) = c.undo(c1, s1, h1)
-      (c2, s2, h2) shouldBe (solved, Solved, Nil)
+  }
+
+  "several actions" should {
+    "be applied in order and notify for each" in {
+      val (o, c) = setup()
+      c.handle(Action.DoMove(m("R")))
+      c.handle(Action.DoMove(m("U")))
+      c.handle(Action.Undo)
+      val g1 = start.move(m("R"))
+      val g2 = g1.move(m("U"))
+      val g3 = g2.undo
+      o.received shouldBe List(g1, g2, g3)
+      c.game shouldBe g3
+    }
+  }
+
+  "several observers" should {
+    "all be notified" in {
+      val a = TestObserver()
+      val b = TestObserver()
+      val c = Controller()
+      c.add(a)
+      c.add(b)
+      c.handle(Action.Reset)
+      a.received shouldBe List(c.game)
+      b.received shouldBe List(c.game)
     }
   }
