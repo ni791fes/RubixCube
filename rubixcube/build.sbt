@@ -13,5 +13,6 @@ lazy val root = project
       "org.scalactic" %% "scalactic" % "3.2.14",
       "org.scalatest" %% "scalatest" % "3.2.14" % Test,
       "org.scala-lang.modules" %% "scala-swing" % "3.0.0"
-    )
+    ),
+    scalacOptions += "-Wconf:msg=Alphanumeric method:s"
   )

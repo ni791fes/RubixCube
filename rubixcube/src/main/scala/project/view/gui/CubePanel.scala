@@ -4,19 +4,20 @@ import java.awt.{BasicStroke, Dimension, Graphics2D, RenderingHints}
 import scala.swing.Panel
 import project.model.{Color, Cube}
 
-// Placeholder: draws the 2D net. Will be replaced by the 3D cube later.
 class CubePanel extends Panel:
-  private val cellSize = 40
+  import CubePanel.*
+
   private var cube: Cube = Cube.solvedCube
 
   preferredSize = new Dimension(14 * cellSize, 11 * cellSize)
   background = java.awt.Color.DARK_GRAY
 
+  def currentCube: Cube = cube
+
   def show(newCube: Cube): Unit =
     cube = newCube
     repaint()
 
-  // same layout as the TUI net: (face, originRow, originCol)
   private def layout: List[(List[List[Color]], Int, Int)] = List(
     (cube.g, 4, 1), (cube.w, 4, 4), (cube.b, 4, 7),
     (cube.y, 4, 10), (cube.o, 1, 4), (cube.r, 7, 4)
@@ -38,7 +39,10 @@ class CubePanel extends Panel:
       g.setColor(java.awt.Color.BLACK)
       g.drawRect(x, y, cellSize, cellSize)
 
-  private def toAwt(color: Color): java.awt.Color = color match
+object CubePanel:
+  val cellSize = 40
+
+  def toAwt(color: Color): java.awt.Color = color match
     case Color.White  => java.awt.Color.WHITE
     case Color.Yellow => java.awt.Color.YELLOW
     case Color.Green  => new java.awt.Color(0, 170, 0)
