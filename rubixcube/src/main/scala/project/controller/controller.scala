@@ -1,49 +1,27 @@
 package project.controller
 
 import project.model.*
-import project.view.*
-import project.controller.logic.*
-import project.util.*
+import project.util.Observable
 
-class Controller(val observers: List[Observer]) extends Observable:
+// Holds the current game. This is the ONLY place with mutable game state.
+class Controller(initial: Game = Game()) extends Observable[Game]:
 
-  def handleMove(cube: Cube, state: GameState, move: Move): (Cube, GameState) = 
-    val (newCube, newState) = state.onMove(cube, move)
-    notifyObservers(newCube)
-    (newCube, newState)
+  private var current: Game = initial
 
-  def handleSequence(cube: Cube, state: GameState, sequence: String): (Cube, GameState) =
-    val (newCube, newState) = sequence.split(" ").toList
-      .flatMap(Move.fromString)
-      .foldLeft((cube, state)) { case ((c, s), m) => s.onMove(c, m) }
-    notifyObservers(newCube)
-    (newCube, newState)
-  def isValidMove(input: String): Boolean =
-    Move.fromString(input).isDefined
+  def game: Game = synchronized(current)
 
-  def isValidSequence(sequence: String): Boolean =
-    val moves = sequence.split(" ").filter(_.nonEmpty)
-    moves.nonEmpty && moves.forall(isValidMove)
+  def handle(action: Action): Unit = action match
+    case Action.DoMove(move)       => update(_.move(move))
+    case Action.DoMoves(moves)     => update(_.moves(moves))
+    case Action.Scramble(strategy) => update(_.scramble(strategy))
+    case Action.Reset              => update(_.reset)
+    case Action.Undo               => update(_.undo)
+    case Action.Help | Action.Quit => ()   // handled by the views
 
-  def scramble(strategy: ScrambleStrategy, cube: Cube): (Cube, GameState)=
-    val newCube = strategy.scramble(cube)
-    notifyObservers(newCube)
-    (newCube, Playing(0))
-
-  def reset(): (Cube, GameState) =
-    notifyObservers(Cube.solvedCube)
-    (Cube.solvedCube, Solved)
-
-  type Snapshot = (Cube, GameState)
-
-  def undo(cube: Cube, state: GameState, history: List[Snapshot]): (Cube, GameState, List[Snapshot]) =
-    history match
-      case Nil =>
-        (cube, state, Nil)                       // nothing to undo
-      case (prevCube, prevState) :: rest =>
-        notifyObservers(prevCube)
-        (prevCube, prevState, rest)
-
-
-
-
+  // synchronized: TUI and GUI run on different threads
+  private def update(change: Game => Game): Unit =
+    val next = synchronized {
+      current = change(current)
+      current
+    }
+    notifyObservers(next)

@@ -1,11 +1,18 @@
 package project.util
 
-import project.model.*
+trait Observer[T]:
+  def update(value: T): Unit
 
-trait Observer:
-  def update(cube: Cube): Unit
+trait Observable[T]:
+  private var subscribers: List[Observer[T]] = Nil
 
-trait Observable:
-  def observers: List[Observer]
-  def notifyObservers(cube: Cube): Unit =
-    observers.foreach(_.update(cube))
+  def observers: List[Observer[T]] = subscribers
+
+  def add(observer: Observer[T]): Unit =
+    subscribers = subscribers :+ observer
+
+  def remove(observer: Observer[T]): Unit =
+    subscribers = subscribers.filterNot(_ == observer)
+
+  def notifyObservers(value: T): Unit =
+    subscribers.foreach(_.update(value))
