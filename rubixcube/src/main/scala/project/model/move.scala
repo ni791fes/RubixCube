@@ -9,12 +9,14 @@ enum Turn(val times: Int):
 
 case class Move(face: Face, turn: Turn)
 
+
 object Move:
-  // Factory Method: string → Move
-  def fromString(input: String): Move =
-    val face = Face.valueOf(input.head.toString)
-    val turn = input.drop(1) match
-      case "'" => Turn.CounterClockwise
-      case "2" => Turn.Double
-      case _   => Turn.Clockwise
-    Move(face, turn)
+  def fromString(input: String): Option[Move] =
+    if !input.matches("[FRUBLD](2|')?") then None
+    else
+      val face = Face.valueOf(input.head.toString)
+      val turn = input.drop(1) match
+        case "'" => Turn.CounterClockwise
+        case "2" => Turn.Double
+        case _   => Turn.Clockwise
+      Some(Move(face, turn))

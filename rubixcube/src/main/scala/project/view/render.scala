@@ -3,6 +3,40 @@ package project.view
 import project.model.*
 
 
+
+
+
+// Component
+trait Renderer:
+  def render(cube: Cube): String
+
+// Concrete Component: your existing cube net as a String
+object NetRenderer extends Renderer:
+  def render(cube: Cube): String =
+    drawCubeNet(cube).map(_.mkString).mkString("\n")
+
+// Decorator
+abstract class RendererDecorator(inner: Renderer) extends Renderer:
+  def render(cube: Cube): String = inner.render(cube)
+
+// Concrete Decorators
+class BorderDecorator(inner: Renderer) extends RendererDecorator(inner):
+  override def render(cube: Cube): String =
+    val line = "=" * 28
+    s"$line\n${super.render(cube)}\n$line"
+
+class SolvedDecorator(inner: Renderer) extends RendererDecorator(inner):
+  override def render(cube: Cube): String =
+    val base = super.render(cube)
+    if cube == Cube.solvedCube then base + "\n  ✓ solved" else base
+
+class LegendDecorator(inner: Renderer) extends RendererDecorator(inner):
+  override def render(cube: Cube): String =
+    super.render(cube) +
+      "\n  U=white  D=yellow  F=green\n  B=blue   L=orange  R=red"
+
+
+
 //Screen empty
 val emptyScreen = List.fill(11)(List.fill(14)("  "))
 

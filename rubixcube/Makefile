@@ -1,8 +1,15 @@
+
+STRYKER_DIR = target/stryker4s-report
+
 test:
 	sbt clean coverage test coverageReport
 
-open:
+test-open:
 	xdg-open target/scala-3.10.0/scoverage-report/index.html
 
 stryker:
-	xdg-open target/stryker4s-report/1*/index.html
+	rm -rf $(STRYKER_DIR)
+	sbt stryker
+
+stryker-open:
+	xdg-open "$$(ls -td $(STRYKER_DIR)/*/ | head -1)index.html"
