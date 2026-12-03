@@ -24,8 +24,7 @@ jobs:
 
       - name: Run tests
         working-directory: ./rubixcube
-        run: sbt clean coverage test coverageReport
-
+        run: xvfb-run -a sbt clean coverage test coverageReport
       - name: upload coverage to coveralls
         uses: coverallsapp/github-action@v2
         with: 
