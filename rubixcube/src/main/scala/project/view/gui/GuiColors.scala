@@ -7,6 +7,7 @@ object GuiColors:
   val background: java.awt.Color = java.awt.Color.DARK_GRAY
   val border: java.awt.Color      = java.awt.Color.BLACK
   val text: java.awt.Color        = java.awt.Color.WHITE
+  val body: java.awt.Color        = new java.awt.Color(20, 20, 20)
 
   def toAwt(color: Color): java.awt.Color = color match
     case Color.White  => java.awt.Color.WHITE
