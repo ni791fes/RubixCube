@@ -7,6 +7,9 @@ import project.view.UI
 
 class Gui(controller: Controller, view: CubeView = NetView()) extends UI:
 
+  // views like the animated 3D cube turn layers themselves
+  view.moveHandler = move => controller.handle(Action.DoMove(move))
+
   private[gui] def cubeView: CubeView = view
   private[gui] lazy val statusLabel = new Label(" ")
 
@@ -37,7 +40,8 @@ class Gui(controller: Controller, view: CubeView = NetView()) extends UI:
 
   private[gui] lazy val bottomPanel: BoxPanel =
     val panel = new BoxPanel(Orientation.Vertical)
-    panel.contents ++= List(movePanel, controlPanel)
+    if view.showsMoveButtons then panel.contents += movePanel
+    panel.contents += controlPanel
     panel
 
   private[gui] lazy val mainPanel: BorderPanel =
@@ -51,6 +55,7 @@ class Gui(controller: Controller, view: CubeView = NetView()) extends UI:
     val f = new MainFrame
     f.title = "Rubik's Cube"
     f.contents = mainPanel
+    f.preferredSize = new Dimension(900, 750)
     f
 
   def update(game: Game): Unit =

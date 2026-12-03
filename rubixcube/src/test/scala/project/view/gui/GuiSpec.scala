@@ -33,6 +33,9 @@ class GuiSpec extends AnyWordSpec with Matchers:
       val v = Cube3DView()
       Gui(Controller(), v).cubeView should be theSameInstanceAs v
     }
+    "start with a status label containing one space" in {
+      Gui(Controller()).statusLabel.text shouldBe " "
+    }
   }
 
   // ---------- update ----------
@@ -57,11 +60,27 @@ class GuiSpec extends AnyWordSpec with Matchers:
       gui.statusLabel.text shouldBe Solved.statusMessage
     }
     "pass the last move to an animated view" in {
-      val view = AnimatedCubeView()
+      val view = AnimatedCubeView(animate = false)
       val (c, _) = setup(view = view)
       c.handle(Action.DoMove(m("F")))
       waitForEdt()
       view.currentAnimation shouldBe Some(m("F"))
+    }
+  }
+
+  // ---------- move handler of the view ----------
+
+  "The move handler of the view" should {
+    "apply moves from the view to the controller" in {
+      val (c, gui) = setup()
+      gui.cubeView.moveHandler(m("R"))
+      c.game shouldBe Game().move(m("R"))
+    }
+    "also work for the animated view" in {
+      val view = AnimatedCubeView(animate = false)
+      val (c, _) = setup(view = view)
+      view.moveHandler(m("U'"))
+      c.game shouldBe Game().move(m("U'"))
     }
   }
 
@@ -145,9 +164,13 @@ class GuiSpec extends AnyWordSpec with Matchers:
   }
 
   "The bottom panel" should {
-    "contain the move panel above the control panel" in {
+    "show the move buttons above the control buttons for the net view" in {
       val (_, gui) = setup()
       gui.bottomPanel.contents.toList shouldBe List(gui.movePanel, gui.controlPanel)
+    }
+    "only show the control buttons for the animated view" in {
+      val (_, gui) = setup(view = AnimatedCubeView(animate = false))
+      gui.bottomPanel.contents.toList shouldBe List(gui.controlPanel)
     }
   }
 
@@ -167,10 +190,11 @@ class GuiSpec extends AnyWordSpec with Matchers:
   // ---------- window (needs a screen) ----------
 
   "The frame" should {
-    "have the right title and content" in {
+    "have the right title, size and content" in {
       assume(!java.awt.GraphicsEnvironment.isHeadless, "no screen available")
       val (_, gui) = setup()
       gui.frame.title shouldBe "Rubik's Cube"
+      gui.frame.preferredSize shouldBe new java.awt.Dimension(900, 750)
       gui.frame.contents.head shouldBe gui.mainPanel
       gui.frame.dispose()
     }
